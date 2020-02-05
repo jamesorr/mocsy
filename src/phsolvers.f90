@@ -856,7 +856,7 @@ FUNCTION solve_at_general_sec(p_alktot, p_dictot, p_bortot,                   &
                               p_hini,   p_val) 
 
 ! Universal pH solver that converges from any given initial value,
-! determines upper an lower bounds for the solution if required
+! determines upper and lower bounds for the solution if required
 
 !USE MOD_CHEMCONST, ONLY: api1_wat, aphscale
 USE msingledouble
