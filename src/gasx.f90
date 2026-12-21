@@ -2,6 +2,7 @@
 !! \BRIEF 
 !> Module with routines needed to compute gas exchange (flxco2, scco2, atmospheric xCO2 and pCO2)
 MODULE gasx
+  USE mlcase
 CONTAINS
 !>    Computes air-sea CO2 flux & surface-ocean carbonate system vars (pH, CO2*, HCO3- and CO32-, OmegaA, OmegaC, R)
 !!    from T, S, P, ALK, DIC, total inorganic silicon, total inorganic phosphorus, all as 1-D arrays
@@ -331,7 +332,7 @@ SUBROUTINE flxco2(co2flux, co2ex, dpco2,                                        
               temp, sal, alk, dic, sil, phos, Patm, depth0, lat0, N,                    &
               opCON, opT, opP, opB, opK1K2, opKf, opGAS, opS, lon, salprac              )
   ENDIF
-  IF (TRIM(opS) == 'Sprc') THEN
+  IF (lcase(trim(opS)) == 'sprc') THEN
     salprac(:) = sal(:)
   ENDIF
   
@@ -672,7 +673,7 @@ SUBROUTINE phizero(gasname, temp, salt, N, phi0)
   a = TRANSPOSE(Phi0coeffs)
 
   ! Set value of the index that refers to to each gasname
-  SELECT CASE (trim(gasname))
+  SELECT CASE (lcase(trim(gasname)))
       CASE ('cfc11')
           ig = 1
       CASE ('cfc12')
@@ -770,7 +771,7 @@ SUBROUTINE kprime(gasname, temp, salt, N, kp)
 
   write(*,*)'gasname = ', gasname
 ! Set value of the index that refers to to each gasname
-  SELECT CASE (trim(gasname))
+  SELECT CASE (lcase(trim(gasname)))
       CASE ('cfc11')
           ig = 1
       CASE ('cfc12')
@@ -858,7 +859,7 @@ SUBROUTINE kzero(gasname, temp, salt, N, k0)
   a = TRANSPOSE(K0coeffs)
 
 ! Set value of the index that refers to to each gasname
-  SELECT CASE (trim(gasname))
+  SELECT CASE (lcase(trim(gasname)))
       CASE ('co2')
           ig = 1
       CASE ('n2o')

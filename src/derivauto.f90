@@ -2,6 +2,7 @@
 !! \BRIEF 
 !> Module with derivauto subroutine - compute partial derivatives of carbonate system vars from DIC,Alk,T,S,P,nuts
 MODULE mderivauto
+  USE mlcase
 CONTAINS
 !>    Computes partial derivatives of standard carbonate system variables (pH, CO2*, HCO3- and CO32-, OmegaA, OmegaC, R)
 !!    as 1D arrays FROM
@@ -270,10 +271,10 @@ SUBROUTINE derivauto(ph_deriv, pco2_deriv, fco2_deriv, co2_deriv, hco3_deriv, co
 !    -------------------------------------------------------
 !    1)  Compute pressure [db] from depth [m] and latitude [degrees] (if input is m, for models)
      !print *,"optP =", optP, "end"
-     IF (trim(optP) == 'm' ) THEN
+     IF (lcase(trim(optP)) == 'm' ) THEN
 !       Compute pressure [db] from depth [m] and latitude [degrees]
         press = p80(depth(i), lat(i))
-     ELSEIF (trim(optP) == 'db') THEN
+     ELSEIF (lcase(trim(optP)) == 'db') THEN
 !       In this case (where optP = 'db'), p is input & output (no depth->pressure conversion needed)
         press = depth(i)
      ELSE
@@ -283,7 +284,7 @@ SUBROUTINE derivauto(ph_deriv, pco2_deriv, fco2_deriv, co2_deriv, hco3_deriv, co
      ENDIF
 
 !    2) Convert potential T to in-situ T (if input is Tpot, i.e. case for models):
-     IF (trim(optT) == 'Tpot' .OR. trim(optT) == 'tpot') THEN
+     IF (lcase(trim(optT)) == 'tpot') THEN
         tempot = DUAL_NUM(DBLE(temp(i)),(/0.0D0,0.0D0,0.0D0,0.0D0,1.0D0,0.0D0/))
 !       This is the case for most models and some data
 !       a) Convert the pot. temp on today's "ITS 90" scale to older IPTS 68 scale
@@ -299,7 +300,7 @@ SUBROUTINE derivauto(ph_deriv, pco2_deriv, fco2_deriv, co2_deriv, hco3_deriv, co
         tempis90 = 0.99975*tempis68 + 0.0002
 !       Note: parts (a) and (c) above are tiny corrections;
 !             part  (b) is a big correction for deep waters (but zero at surface)
-     ELSEIF (trim(optT) == 'Tinsitu' .OR. trim(optT) == 'tinsitu') THEN
+     ELSEIF (lcase(trim(optT)) == 'tinsitu') THEN
 !       When optT = 'Tinsitu', tempis is input & output (no tempot needed)
         tempis90 = DUAL_NUM(DBLE(temp(i)),(/0.0D0,0.0D0,0.0D0,0.0D0,1.0D0,0.0D0/))
         tempis68  = (tempis90 - 0.0002) / 0.99975
@@ -362,11 +363,11 @@ SUBROUTINE derivauto(ph_deriv, pco2_deriv, fco2_deriv, co2_deriv, hco3_deriv, co
         prb = DUAL_NUM(DBLE(press) / 10.0d0,(/0.0D0,0.0D0,0.0D0,0.0D0,0.0D0,0.0D0/))
         Phydro_atm = prb%x_ad_ / 1.01325d0  ! convert hydrostatic pressure from bar to atm (1.01325 bar / atm)
 !       Total pressure [atm]
-        IF     (trim(opGAS) == 'Pzero'   .OR. trim(opGAS) == 'pzero') THEN
+        IF     (lcase(trim(opGAS)) == 'pzero') THEN
            Ptot = Patmd(1)%x_ad_               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Ppot'    .OR. trim(opGAS) == 'ppot') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'ppot') THEN
            Ptot = Patmd(1)%x_ad_               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Pinsitu' .OR. trim(opGAS) == 'pinsitu') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'pinsitu') THEN
            Ptot = Patmd(1)%x_ad_ + Phydro_atm   ! total pressure (in atm) = atmospheric pressure + hydrostatic pressure
         ELSE
            PRINT *, "optGAS must be 'Pzero', 'Ppot', or 'Pinsitu'"
@@ -393,11 +394,11 @@ SUBROUTINE derivauto(ph_deriv, pco2_deriv, fco2_deriv, co2_deriv, hco3_deriv, co
         drho_sw = rho_DNAD(s(1), tempis68, prb)
 
 !       Either convert units of DIC and ALK (MODEL case) or not (DATA case)
-        IF     (trim(optCON) == 'mol/kg') THEN
+        IF     (lcase(trim(optCON)) == 'mol/kg') THEN
 !          No conversion:  drho = 1.
 !          print *,'DIC and ALK already given in mol/kg (std DATA units)'
            drho = DUAL_NUM(1.0,(/0.0D0,0.0D0,0.0D0,0.0D0,0.0D0,0.0D0/))
-        ELSEIF (trim(optCON) == 'mol/m3') THEN
+        ELSEIF (lcase(trim(optCON)) == 'mol/m3') THEN
 !          Do conversion:
 !          print *,"DIC and ALK given in mol/m^3 (std MODEL units)"
            drho = drho_sw

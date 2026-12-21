@@ -3,6 +3,7 @@
 !> Module with contants subroutine - computes carbonate system constants
 !! from S,T,P 
 MODULE mconstants
+  USE mlcase
 CONTAINS
 !> Compute thermodynamic constants
 !! FROM temperature, salinity, and pressure (1D arrays)
@@ -303,10 +304,10 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 !     - potential temperature (C) => convert to in-situ T (C)
 !    -------------------------------------------------------
 !    1)  Compute pressure [db] from depth [m] and latitude [degrees] (if input is m, for models)
-     IF (trim(optP) == 'm' ) THEN
+     IF (lcase(trim(optP)) == 'm' ) THEN
 !       Compute pressure [db] from depth [m] and latitude [degrees]
         p = p80(depth(i), lat(i))
-     ELSEIF (trim(optP) == 'db' ) THEN
+     ELSEIF (lcase(trim(optP)) == 'db' ) THEN
 !       In this case (where optP = 'db'), p is input & output (no depth->pressure conversion needed)
         p = depth(i)
      ELSE
@@ -315,7 +316,7 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
      ENDIF
 
 !    2) Convert potential T to in-situ T (if input is Tpot, i.e. case for models):
-     IF (trim(optT) == 'Tpot' .OR. trim(optT) == 'tpot') THEN
+     IF (lcase(trim(optT)) == 'tpot') THEN
         tempot = temp(i)
 !       This is the case for most models and some data
 !       a) Convert the pot. temp on today's "ITS 90" scale to older IPTS 68 scale
@@ -325,18 +326,20 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         tempis68 = sw_temp(sal(i), tempot68, p, SGLE(0.0D0) )
 !       c) Convert the in-situ temp on older IPTS 68 scale to modern scale (ITS 90)
         tempis = 0.99975_rx*tempis68 + 0.0002_rx
+!       The input is the potential temperature (needed for K0 when optGAS = 'Ppot')
+        dtempot = tempot
 !       Note: parts (a) and (c) above are tiny corrections;
 !             part  (b) is a big correction for deep waters (but zero at surface)
-     ELSEIF (trim(optT) == 'Tinsitu' .OR. trim(optT) == 'tinsitu') THEN
+     ELSEIF (lcase(trim(optT)) == 'tinsitu') THEN
 !       When optT = 'Tinsitu', tempis is input & output (no tempot needed)
         tempis    = temp(i)
         tempis68  = (temp(i) - 0.0002_rx) / 0.99975_rx
         dtempot68 = sw_ptmp(DBLE(sal(i)), DBLE(tempis68), DBLE(p), 0.0d0)
         dtempot   = 0.99975_rx*dtempot68 + 0.0002_rx
-     ELSEIF (trim(optT) == 'Tcsv' .OR. trim(optT) == 'tcsv') THEN
+     ELSEIF (lcase(trim(optT)) == 'tcsv') THEN
 !       Convert given conservative temperature to in-situ temperature
         ! First convert salinity to absolute sal., if necessary
-        IF (trim(opS) == 'Sprc')  THEN
+        IF (lcase(trim(opS)) == 'sprc')  THEN
             ! conversion will use default geographic location
             spra1(1) = sal(i)
             p1(1) = p
@@ -347,6 +350,9 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         ! Then convert temperature
         tempis = SGLE(gsw_t_from_ct (DBLE(sabs1(1)), DBLE(temp(i)), DBLE(p)))
         tempis68  = (tempis - 0.0002_rx) / 0.99975_rx
+!       Potential temperature (needed for K0 when optGAS = 'Ppot'); salinity taken as given (difference is negligible)
+        dtempot68 = sw_ptmp(DBLE(sal(i)), DBLE(tempis68), DBLE(p), 0.0d0)
+        dtempot   = 0.99975_rx*dtempot68 + 0.0002_rx
      ELSE
         PRINT *,"optT must be either 'Tpot, 'Tinsitu' or 'Tcsv'"
         PRINT *,"you specified optT =", trim(optT) 
@@ -379,7 +385,7 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         prb = DBLE(p) / 10.0d0
 
 !       Convert from Absolute to Practical salinity if needed
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            IF (PRESENT(lon)) THEN
                ! longitude is passed in
                sabs1(1) = ssal
@@ -422,10 +428,10 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         Ft(i) = 0.000067d0 * scl/18.9984d0
 
 !       Boron:
-        IF (trim(opB) == 'l10') THEN
+        IF (lcase(trim(opB)) == 'l10') THEN
 !          New formulation from Lee et al (2010)
            Bt(i) = 0.0002414d0 * scl/10.811d0
-        ELSEIF (trim(opB) == 'u74') THEN
+        ELSEIF (lcase(trim(opB)) == 'u74') THEN
 !          Classic formulation from Uppström (1974)
            Bt(i) = 0.000232d0  * scl/10.811d0
         ELSE
@@ -437,13 +443,13 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 !       CO2(g) <-> CO2(aq.)
 !       K0  = [CO2]/ fCO2
 !       Weiss (1974)   [mol/kg/atm]
-        IF     (trim(opGAS) == 'Pzero'   .OR. trim(opGAS) == 'pzero') THEN
+        IF     (lcase(trim(opGAS)) == 'pzero') THEN
            tk0 = tk                   !in situ temperature (K) for K0 calculation
            Ptot = Patmd               !total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Ppot'    .OR. trim(opGAS) == 'ppot') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'ppot') THEN
            tk0 = dtempot + 273.15d0   !potential temperature (K) for K0 calculation as needed for potential fCO2 & pCO2
            Ptot = Patmd               !total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Pinsitu' .OR. trim(opGAS) == 'pinsitu') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'pinsitu') THEN
            tk0 = tk                     !in situ temperature (K) for K0 calculation
            Phydro_atm = prb / 1.01325d0 !convert hydrostatic pressure from bar to atm (1.01325 bar / atm)
            Ptot = Patmd + Phydro_atm    !total pressure (in atm) = atmospheric pressure + hydrostatic pressure
@@ -457,13 +463,13 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       K1 = [H][HCO3]/[H2CO3]
 !       K2 = [H][CO3]/[HCO3]
-        IF (trim(opK1K2) == 'l') THEN
+        IF (lcase(trim(opK1K2)) == 'l') THEN
 !         Mehrbach et al. (1973) refit, by Lueker et al. (2000) (total scale)
           K1(i) = 10.0d0**(-1.0d0*(3633.86d0*invtk - 61.2172d0 + 9.6777d0*dlogtk  &
                   - 0.011555d0*s + 0.0001152d0*s2))
           K2(i) = 10.0d0**(-1*(471.78d0*invtk + 25.9290d0 - 3.16967d0*dlogtk      &
                   - 0.01781d0*s + 0.0001122d0*s2))
-        ELSEIF (trim(opK1K2) == 'm10') THEN
+        ELSEIF (lcase(trim(opK1K2)) == 'm10') THEN
 !         Millero (2010, Mar. Fresh Wat. Res.) (seawater scale)
           pK1o = 6320.813d0*invtk + 19.568224d0*dlogtk -126.34048d0
           ma1 = 13.4038d0*sqrts + 0.03206d0*s - (5.242e-5_rx)*s2
@@ -478,10 +484,10 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
           mc2 = -3.374d0*sqrts
           pK2 = pK2o + ma2 + mb2*invtk + mc2*dlogtk
           K2(i) = 10.0d0**(-pK2)
-        ELSEIF (trim(opK1K2) == 'w14') THEN
+        ELSEIF (lcase(trim(opK1K2)) == 'w14') THEN
 !         Waters, Millero, Woosley (Mar. Chem., 165, 66-67, 2014) (seawater scale)
           pK1o = 6320.813d0*invtk + 19.568224d0*dlogtk -126.34048d0
-          ma1 = 13.409160d0*sqrts + 0.031646d0*s - (5.1895e-5)*s2
+          ma1 = 13.409160d0*sqrts + 0.031646d0*s - (5.1895d-5)*s2
           mb1 = -531.3642d0*sqrts - 5.713d0*s
           mc1 = -2.0669166d0*sqrts
           pK1 = pK1o + ma1 + mb1*invtk + mc1*dlogtk
@@ -573,15 +579,17 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       Kf = [H][F]/[HF]
 !       (total scale)
-        IF (trim(opKf) == 'dg') THEN
+        IF (lcase(trim(opKf)) == 'dg') THEN
 !          Dickson and Riley (1979) -- change pH scale to total (following Dickson & Goyet, 1994)
            Kf_0p = EXP(1590.2d0*invtk - 12.641d0 + 1.525d0*sqrtis +  &
                    LOG(1.0d0 - 0.001005d0*s) +                     &
                    LOG(1.0d0 + St(i)/Ks_0p))
-        ELSEIF (trim(opKf) == 'pf') THEN
-!          Perez and Fraga (1987) - Already on Total scale (no need for last line above)
+        ELSEIF (lcase(trim(opKf)) == 'pf') THEN
+!          Perez and Fraga (1987) -- on the FREE scale (like Dickson and Riley, 1979), so change pH scale to total
+!          with the same last term as above. Before 2026-12 this was wrongly taken as already on the total scale.
 !          Formulation as given in Dickson et al. (2007)
-           Kf_0p = EXP(874.d0*invtk - 9.68d0 + 0.111d0*sqrts)
+           Kf_0p = EXP(874.d0*invtk - 9.68d0 + 0.111d0*sqrts +  &
+                   LOG(1.0d0 + St(i)/Ks_0p))
         ELSE
            PRINT *, "optKf must be either 'dg' or 'pf'"
            STOP
@@ -645,7 +653,7 @@ SUBROUTINE constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       Convert from Total to Seawater scale before pressure correction
 !       Must change to SEAWATER scale: K1, K2, Kb
-        IF (trim(optK1K2) == 'l') THEN
+        IF (lcase(trim(optK1K2)) == 'l') THEN
           K1(i)  = K1(i)*total2SWS_0p
           K2(i)  = K2(i)*total2SWS_0p
           !This conversion is unnecessary for the K1,K2 from Millero (2010),
@@ -838,12 +846,12 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
   !! The 'l10' formulation is based on 139 measurements (instead of 20),
   !! uses a more accurate method, and
   !! generally increases total boron in seawater by 4% 
-!f2py character*3 optional, intent(in) :: optB='l10'
+!f2py character*3 optional, intent(in) :: optB='u74'
   CHARACTER(3), OPTIONAL, INTENT(in) :: optB
   !> for Kf, choose either \b 'pf' (Perez & Fraga, 1987) or \b 'dg' (Dickson & Riley, 1979)
 !f2py character*2 optional, intent(in) :: optKf='pf'
   CHARACTER(2), OPTIONAL, INTENT(in) :: optKf
-  !> for K1,K2 choose either \b 'l' (Lueker et al., 2000) or \b 'm10' (Millero, 2010) 
+  !> for K1,K2 choose either \b 'l' (Lueker et al., 2000) or \b 'm10' (Millero, 2010) or \b 'w14' (Waters et al., 2014)
 !f2py character*3 optional, intent(in) :: optK1K2='l'
   CHARACTER(3), OPTIONAL, INTENT(in) :: optK1K2
   !> for K0,fugacity coefficient choose either \b 'Ppot' (no pressure correction) or \b 'Pinsitu' (with pressure correction) 
@@ -928,6 +936,8 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 ! local 1-long array version of scalar variables
   REAL(kind=rx), DIMENSION(1) :: lon1, lat1
+  REAL(kind=rx), DIMENSION(1) :: spra2
+  REAL(kind=rx) :: hS
   REAL(kind=rx), DIMENSION(1) :: p1, spra1, sabs1
 
 ! Arrays to pass optional arguments into or use defaults (Dickson et al., 2007)
@@ -968,7 +978,7 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
   IF (PRESENT(optB)) THEN
     opB = optB
   ELSE
-    opB = 'l10'
+    opB = 'u74'
   ENDIF
   IF (PRESENT(optKf)) THEN
     opKf = optKf
@@ -1008,10 +1018,10 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 !     - potential temperature (C) => convert to in-situ T (C)
 !    -------------------------------------------------------
 !    1)  Compute pressure [db] from depth [m] and latitude [degrees] (if input is m, for models)
-     IF (trim(optP) == 'm' ) THEN
+     IF (lcase(trim(optP)) == 'm' ) THEN
 !       Compute pressure [db] from depth [m] and latitude [degrees]
         p = DUAL_NUM(p80(depth(i), lat(i)), (/0.0D0,0.0D0,0.0D0,0.0D0,0.0D0,0.0D0/))
-     ELSEIF (trim(optP) == 'db' ) THEN
+     ELSEIF (lcase(trim(optP)) == 'db' ) THEN
 !       In this case (where optP = 'db'), p is input & output (no depth->pressure conversion needed)
         p = DUAL_NUM(depth(i), (/0.0D0,0.0D0,0.0D0,0.0D0,0.0D0,0.0D0/))
      ELSE
@@ -1020,41 +1030,33 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
      ENDIF
 
 !    2) Convert potential T to in-situ T (if input is Tpot, i.e. case for models):
-     IF (trim(optT) == 'Tpot' .OR. trim(optT) == 'tpot') THEN
+     IF (lcase(trim(optT)) == 'tpot') THEN
         tempot = temp(i)
 !       This is the case for most models and some data
 !       a) Convert the pot. temp on today's "ITS 90" scale to older IPTS 68 scale
 !          (see Dickson et al., Best Practices Guide, 2007, Chap. 5, p. 7, including footnote)
-        tempot68 = (tempot - 0.0002) / 0.99975
+        tempot68 = (tempot - 0.0002d0) / 0.99975d0
 !       b) Compute "in-situ Temperature" from "Potential Temperature" (both on IPTS 68)
         tempis68 = sw_temp_DNAD(sal(i), tempot68, p, zero )
 !       c) Convert the in-situ temp on older IPTS 68 scale to modern scale (ITS 90)
-        tempis = 0.99975*tempis68 + 0.0002
+        tempis = 0.99975d0*tempis68 + 0.0002d0
+!       The input is the potential temperature (needed for K0 when optGAS = 'Ppot')
+        dtempot = tempot
 !       Note: parts (a) and (c) above are tiny corrections;
 !             part  (b) is a big correction for deep waters (but zero at surface)
-     ELSEIF (trim(optT) == 'Tinsitu' .OR. trim(optT) == 'tinsitu') THEN
+     ELSEIF (lcase(trim(optT)) == 'tinsitu') THEN
 !       When optT = 'Tinsitu', tempis is input & output (no tempot needed)
         tempis    = temp(i)
-        tempis68  = (temp(i) - 0.0002) / 0.99975
+        tempis68  = (temp(i) - 0.0002d0) / 0.99975d0
         dtempot68 = sw_ptmp_DNAD(sal(i), tempis68, p, zero )
-        dtempot   = 0.99975*dtempot68 + 0.0002
-     ELSEIF (trim(optT) == 'Tcsv' .OR. trim(optT) == 'tcsv') THEN
+        dtempot   = 0.99975d0*dtempot68 + 0.0002d0
+     ELSEIF (lcase(trim(optT)) == 'tcsv') THEN
 !       Convert given conservative temperature to in-situ temperature
-        ! First convert salinity to absolute sal., if necessary
-        IF (trim(opS) == 'Sprc')  THEN
-            ! conversion will use default geographic location
-            spra1(1) = SGLE(sal(i)%x_ad_)
-            p1(1) = SGLE(p%x_ad_)
-            CALL sp2sa_geo (spra1, 1, sabs1, p1)
-        ELSE
-            sabs1(1) = SGLE(sal(i)%x_ad_)
-        END IF
-        ! Then convert temperature
-        tempis%x_ad_ = gsw_t_from_ct (DBLE(sabs1(1)), temp(i)%x_ad_, p%x_ad_)
-!       Sorry but no computation of derivatives because gsw_t_from_ct does not support it.
-!          instead, assume that any derivative d(tempis)/dx is as d(temp)/dx
-        tempis%xp_ad_(:) = temp(i)%xp_ad_(:)
+        CALL tcsv2tis_DNAD (temp(i), sal(i), p, opS, tempis)
         tempis68  = (tempis - 0.0002_r8) / 0.99975_r8
+!       Potential temperature (needed for K0 when optGAS = 'Ppot'); salinity taken as given (difference is negligible)
+        dtempot68 = sw_ptmp_DNAD(sal(i), tempis68, p, zero )
+        dtempot   = 0.99975d0*dtempot68 + 0.0002d0
      ELSE
         PRINT *,"optT must be either 'Tpot, 'Tinsitu' or 'Tcsv'"
         PRINT *,"you specified optT =", trim(optT) 
@@ -1062,9 +1064,9 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
      ENDIF
 
 !    Compute constants:
-     IF (temp(i) >= -5. .AND. temp(i) < 1.0e+2) THEN
+     IF (temp(i) >= -5. .AND. temp(i) < 1.0d+2) THEN
 !       Test to indicate if any of input variables are unreasonable
-        IF (      sal(i) < 0.  .OR.  sal(i) > 1e+3) THEN
+        IF (      sal(i) < 0.  .OR.  sal(i) > 1d+3) THEN
            PRINT *, 'i, icount, temp, sal =', i, icount, temp(i), sal(i)
         ENDIF
 !       Zero out negative salinity (prev case for OCMIP2 model w/ slightly negative S in some coastal cells)
@@ -1087,7 +1089,7 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         prb = p / 10.0d0
 
 !       Convert from Absolute to Practical salinity if needed
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            IF (PRESENT(lon)) THEN
                ! longitude is passed in
                sabs1(1) = SGLE(ssal%x_ad_)
@@ -1106,15 +1108,21 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
               CALL sa2sp_geo (sabs1, 1, spra1, p1)
            ENDIF
            s%x_ad_ = DBLE(spra1(1))
-!          Sorry but no computation of derivatives because sa2sp_geo does not support it.
-!            instead, assume that any derivative d(s)/dx is as d(sal)/dx
-           s%xp_ad_(:) = ssal%xp_ad_(:)
+!          sa2sp_geo does not support derivatives, so ds(prac)/dsal(abs) is taken
+!            from a one-sided difference (it is a constant, about 35/35.16504, except near salinity anomalies)
+           hS = 0.1_rx
+           sabs1(1) = SGLE(ssal%x_ad_) + hS
+           IF (lon1(1) .NE. 1.e20_rx .AND. lat1(1) .NE. 1.e20_rx) THEN
+              CALL sa2sp_geo (sabs1, 1, spra2, p1, lon1, lat1)
+           ELSE
+              CALL sa2sp_geo (sabs1, 1, spra2, p1)
+           ENDIF
+           s%xp_ad_(:) = ssal%xp_ad_(:) * DBLE(spra2(1) - spra1(1)) / DBLE(hS)
         ELSE
            s = ssal
         ENDIF
 
 !       Salinity and simply related values
-        s = ssal
         s2=s*s
         sqrts=SQRT(s)
         s15=s**1.5d0
@@ -1134,10 +1142,10 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
         Ft(i) = 0.000067d0 * scl/18.9984d0
 
 !       Boron:
-        IF (trim(opB) == 'l10') THEN
+        IF (lcase(trim(opB)) == 'l10') THEN
 !          New formulation from Lee et al (2010)
            Bt(i) = 0.0002414d0 * scl/10.811d0
-        ELSEIF (trim(opB) == 'u74') THEN
+        ELSEIF (lcase(trim(opB)) == 'u74') THEN
 !          Classic formulation from Uppström (1974)
            Bt(i) = 0.000232d0  * scl/10.811d0
         ELSE
@@ -1149,13 +1157,13 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 !       CO2(g) <-> CO2(aq.)
 !       K0  = [CO2]/ fCO2
 !       Weiss (1974)   [mol/kg/atm]
-        IF     (trim(opGAS) == 'Pzero'   .OR. trim(opGAS) == 'pzero') THEN
+        IF     (lcase(trim(opGAS)) == 'pzero') THEN
            tk0 = tk                   !in situ temperature (K) for K0 calculation
            Ptot = Patmd               !total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Ppot'    .OR. trim(opGAS) == 'ppot') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'ppot') THEN
            tk0 = dtempot + 273.15d0   !potential temperature (K) for K0 calculation as needed for potential fCO2 & pCO2
            Ptot = Patmd               !total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Pinsitu' .OR. trim(opGAS) == 'pinsitu') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'pinsitu') THEN
            tk0 = tk                     !in situ temperature (K) for K0 calculation
            Phydro_atm = prb / 1.01325d0 !convert hydrostatic pressure from bar to atm (1.01325 bar / atm)
            Ptot = Patmd + Phydro_atm    !total pressure (in atm) = atmospheric pressure + hydrostatic pressure
@@ -1169,13 +1177,13 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       K1 = [H][HCO3]/[H2CO3]
 !       K2 = [H][CO3]/[HCO3]
-        IF (trim(opK1K2) == 'l') THEN
+        IF (lcase(trim(opK1K2)) == 'l') THEN
 !         Mehrbach et al. (1973) refit, by Lueker et al. (2000) (total pH scale)
           K1(i) = ten**(-1.0d0*(3633.86d0*invtk - 61.2172d0 + 9.6777d0*dlogtk  &
                   - 0.011555d0*s + 0.0001152d0*s2))
           K2(i) = ten**(-1*(471.78d0*invtk + 25.9290d0 - 3.16967d0*dlogtk      &
                   - 0.01781d0*s + 0.0001122d0*s2))
-        ELSEIF (trim(opK1K2) == 'm10') THEN
+        ELSEIF (lcase(trim(opK1K2)) == 'm10') THEN
 !         Millero (2010, Mar. Fresh Wat. Res.) (total pH scale)
 !         pK1o = 6320.813d0*invtk + 19.568224d0*dlogtk -126.34048d0
 !         ma1 = 13.4051d0*sqrts + 0.03185d0*s - (5.218e-5)*s2
@@ -1193,20 +1201,35 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !         Millero (2010, Mar. Fresh Wat. Res.) (seawater pH scale)
           pK1o = 6320.813d0*invtk + 19.568224d0*dlogtk -126.34048d0
-          ma1 = 13.4038d0*sqrts + 0.03206d0*s - (5.242e-5)*s2
+          ma1 = 13.4038d0*sqrts + 0.03206d0*s - (5.242d-5)*s2
           mb1 = -530.659d0*sqrts - 5.8210d0*s
           mc1 = -2.0664d0*sqrts
           pK1 = pK1o + ma1 + mb1*invtk + mc1*dlogtk
           K1(i) = ten**(-pK1) 
 
           pK2o = 5143.692d0*invtk + 14.613358d0*dlogtk -90.18333d0
-          ma2 = 21.3728d0*sqrts + 0.1218d0*s - (3.688e-4)*s2
+          ma2 = 21.3728d0*sqrts + 0.1218d0*s - (3.688d-4)*s2
           mb2 = -788.289d0*sqrts - 19.189d0*s
           mc2 = -3.374d0*sqrts
           pK2 = pK2o + ma2 + mb2*invtk + mc2*dlogtk
           K2(i) = ten**(-pK2)
+        ELSEIF (lcase(trim(opK1K2)) == 'w14') THEN
+!         Waters, Millero, Woosley (Mar. Chem., 165, 66-67, 2014) (seawater scale)
+          pK1o = 6320.813d0*invtk + 19.568224d0*dlogtk -126.34048d0
+          ma1 = 13.409160d0*sqrts + 0.031646d0*s - (5.1895d-5)*s2
+          mb1 = -531.3642d0*sqrts - 5.713d0*s
+          mc1 = -2.0669166d0*sqrts
+          pK1 = pK1o + ma1 + mb1*invtk + mc1*dlogtk
+          K1(i) = ten**(-pK1)
+
+          pK2o = 5143.692d0*invtk + 14.613358d0*dlogtk -90.18333d0
+          ma2 = 21.225890d0*sqrts + 0.12450870d0*s - (3.7243e-4_r8)*s2
+          mb2 = -779.3444d0*sqrts - 19.91739d0*s
+          mc2 = -3.3534679d0*sqrts
+          pK2 = pK2o + ma2 + mb2*invtk + mc2*dlogtk
+          K2(i) = ten**(-pK2)
         ELSE
-           PRINT *, "optK1K2 must be either 'l' or 'm10'"
+           PRINT *, "optK1K2 must be either 'l', 'm10', or 'w14'"
            STOP
         ENDIF
 
@@ -1285,15 +1308,17 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       Kf = [H][F]/[HF]
 !       (total scale)
-        IF (trim(opKf) == 'dg') THEN
+        IF (lcase(trim(opKf)) == 'dg') THEN
 !          Dickson and Riley (1979) -- change pH scale to total (following Dickson & Goyet, 1994)
            Kf_0p = EXP(1590.2d0*invtk - 12.641d0 + 1.525d0*sqrtis +  &
                    LOG(1.0d0 - 0.001005d0*s) +                     &
                    LOG(1.0d0 + St(i)/Ks_0p))
-        ELSEIF (trim(opKf) == 'pf') THEN
-!          Perez and Fraga (1987) - Already on Total scale (no need for last line above)
+        ELSEIF (lcase(trim(opKf)) == 'pf') THEN
+!          Perez and Fraga (1987) -- on the FREE scale (like Dickson and Riley, 1979), so change pH scale to total
+!          with the same last term as above. Before 2026-12 this was wrongly taken as already on the total scale.
 !          Formulation as given in Dickson et al. (2007)
-           Kf_0p = EXP(874.d0*invtk - 9.68d0 + 0.111d0*sqrts)
+           Kf_0p = EXP(874.d0*invtk - 9.68d0 + 0.111d0*sqrts +  &
+                   LOG(1.0d0 + St(i)/Ks_0p))
         ELSE
            PRINT *, "optKf must be either 'dg' or 'pf'"
            STOP
@@ -1357,7 +1382,7 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
 !       Convert from Total to Seawater scale before pressure correction
 !       Must change to SEAWATER scale: K1, K2, Kb
-        IF (trim(optK1K2) == 'l') THEN
+        IF (lcase(trim(optK1K2)) == 'l') THEN
           K1(i)  = K1(i)*total2SWS_0p
           K2(i)  = K2(i)*total2SWS_0p
           !This conversion is unnecessary for the K1,K2 from Millero (2010),
@@ -1420,4 +1445,44 @@ SUBROUTINE constants_DNAD(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,  &
 
   RETURN
 END SUBROUTINE constants_DNAD
+
+!> Conservative to in-situ temperature, with derivatives (dual numbers)
+!!
+!! gsw_t_from_ct does not support derivatives, so the derivatives of the in-situ temperature with respect to
+!! conservative temperature and absolute salinity (and, for optS = 'Sprc', practical salinity) are centered differences.
+!! The result carries the derivatives of the inputs (temp, sal) through the chain rule.
+SUBROUTINE tcsv2tis_DNAD (temp, sal, p, optS, tempis)
+  USE msingledouble
+  USE gsw_mod_toolbox, only: gsw_t_from_ct
+  USE meos
+  USE Dual_Num_Auto_Diff
+  IMPLICIT NONE
+  TYPE(DUAL_NUM), INTENT(in)  :: temp, sal, p
+  CHARACTER(*),   INTENT(in)  :: optS
+  TYPE(DUAL_NUM), INTENT(out) :: tempis
+  REAL(kind=rx), DIMENSION(1) :: spra1, sabs1, sabs2, sabs3, p1
+  REAL(kind=r8) :: dSAdS, dtdCT, dtdSA
+
+  spra1(1) = SGLE(sal%x_ad_)
+  p1(1)    = SGLE(p%x_ad_)
+  dSAdS    = 1.0d0
+  IF (lcase(trim(optS)) == 'sprc') THEN
+!    practical -> absolute salinity (default geographic location); dSA/dSP from a centered difference
+     CALL sp2sa_geo (spra1, 1, sabs1, p1)
+     spra1(1) = SGLE(sal%x_ad_) + 0.05_rx
+     CALL sp2sa_geo (spra1, 1, sabs2, p1)
+     spra1(1) = SGLE(sal%x_ad_) - 0.05_rx
+     CALL sp2sa_geo (spra1, 1, sabs3, p1)
+     dSAdS = DBLE(sabs2(1) - sabs3(1)) / 0.1d0
+  ELSE
+     sabs1(1) = SGLE(sal%x_ad_)
+  ENDIF
+  tempis%x_ad_ = gsw_t_from_ct (DBLE(sabs1(1)), temp%x_ad_, p%x_ad_)
+  dtdCT = (gsw_t_from_ct (DBLE(sabs1(1)), temp%x_ad_+1.0d-2, p%x_ad_)  &
+         - gsw_t_from_ct (DBLE(sabs1(1)), temp%x_ad_-1.0d-2, p%x_ad_)) / 2.0d-2
+  dtdSA = (gsw_t_from_ct (DBLE(sabs1(1))+1.0d-2, temp%x_ad_, p%x_ad_)  &
+         - gsw_t_from_ct (DBLE(sabs1(1))-1.0d-2, temp%x_ad_, p%x_ad_)) / 2.0d-2
+  tempis%xp_ad_(:) = dtdCT*temp%xp_ad_(:) + dtdSA*dSAdS*sal%xp_ad_(:)
+END SUBROUTINE tcsv2tis_DNAD
+
 END MODULE mconstants

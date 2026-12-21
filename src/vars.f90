@@ -2,6 +2,7 @@
 !! \BRIEF 
 !> Module with vars subroutine - compute carbonate system vars from DIC,Alk,T,S,P,nuts
 MODULE mvars
+  USE mlcase
 CONTAINS
 !>    Computes standard carbonate system variables (pH, CO2*, HCO3- and CO32-, OmegaA, OmegaC, R)
 !!    as 1D arrays FROM
@@ -183,7 +184,7 @@ SUBROUTINE vars(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rhoSW, p,
   !! The 'l10' formulation is based on 139 measurements (instead of 20), 
   !! uses a more accurate method, and
   !! generally increases total boron in seawater by 4% 
-!f2py character*3 optional, intent(in) :: optB='l10'
+!f2py character*3 optional, intent(in) :: optB='u74'
   CHARACTER(3), OPTIONAL, INTENT(in) :: optB
   !> for Kf, choose either \b 'pf' (Perez & Fraga, 1987) or \b 'dg' (Dickson & Riley, 1979)
 !f2py character*2 optional, intent(in) :: optKf='pf'
@@ -449,10 +450,10 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
 !    -------------------------------------------------------
 !    1)  Compute pressure [db] from depth [m] and latitude [degrees] (if input is m, for models)
      !print *,"optP =", optP, "end"
-     IF (trim(optP) == 'm' ) THEN
+     IF (lcase(trim(optP)) == 'm' ) THEN
 !       Compute pressure [db] from depth [m] and latitude [degrees]
         p(i) = p80(depth(i), lat(i))
-     ELSEIF (trim(optP) == 'db') THEN
+     ELSEIF (lcase(trim(optP)) == 'db') THEN
 !       In this case (where optP = 'db'), p is input & output (no depth->pressure conversion needed)
         p(i) = depth(i)
      ELSE
@@ -462,7 +463,7 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
      ENDIF
 
 !    2) Convert potential T to in-situ T (if input is Tpot, i.e. case for models):
-     IF (trim(optT) == 'Tpot' .OR. trim(optT) == 'tpot') THEN
+     IF (lcase(trim(optT)) == 'tpot') THEN
         tempot = DBLE(temp(i))
 !       This is the case for most models and some data
 !       a) Convert the pot. temp on today's "ITS 90" scale to older IPTS 68 scale
@@ -474,16 +475,16 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
         tempis90 = 0.99975*tempis68 + 0.0002_r8
 !       Note: parts (a) and (c) above are tiny corrections;
 !             part  (b) is a big correction for deep waters (but zero at surface)
-     ELSEIF (trim(optT) == 'Tinsitu' .OR. trim(optT) == 'tinsitu') THEN
+     ELSEIF (lcase(trim(optT)) == 'tinsitu') THEN
 !       When optT = 'Tinsitu', tempis is input & output (no tempot needed)
         tempis90 = DBLE(temp(i))
         tempis68  = (tempis90 - 0.0002_r8) / 0.99975_r8
 !       dtempot68 = sw_ptmp(DBLE(sal(i)), DBLE(tempis68), DBLE(p), 0.0d0)
 !       dtempot   = 0.99975*dtempot68 + 0.0002
-     ELSEIF (trim(optT) == 'Tcsv' .OR. trim(optT) == 'tcsv') THEN
+     ELSEIF (lcase(trim(optT)) == 'tcsv') THEN
 !       Convert given conservative temperature to in-situ temperature
         ! First convert salinity to absolute sal., if necessary
-        IF (trim(opS) == 'Sprc')  THEN
+        IF (lcase(trim(opS)) == 'sprc')  THEN
             ! conversion will use default geographic location
             spra1(1) = sal(i)
             p1(1) = p(i)
@@ -554,11 +555,11 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
         prb = DBLE(p(i) / SGLE(10.0d0))
         Phydro_atm = prb / 1.01325d0  ! convert hydrostatic pressure from bar to atm (1.01325 bar / atm)
 !       Total pressure [atm]
-        IF     (trim(opGAS) == 'Pzero'   .OR. trim(opGAS) == 'pzero') THEN
+        IF     (lcase(trim(opGAS)) == 'pzero') THEN
            Ptot = Patmd               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Ppot'    .OR. trim(opGAS) == 'ppot') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'ppot') THEN
            Ptot = Patmd               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Pinsitu' .OR. trim(opGAS) == 'pinsitu') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'pinsitu') THEN
            Ptot = Patmd + Phydro_atm   ! total pressure (in atm) = atmospheric pressure + hydrostatic pressure
         ELSE
            PRINT *, "optGAS must be 'Pzero', 'Ppot', or 'Pinsitu'"
@@ -567,9 +568,9 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
 
 !       Compute in-situ density [kg/m^3]
         ! If Absolute salinity is given
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            ! If in-situ or potential temperature is given
-           IF (trim(optT) /= 'Scsv') THEN
+           IF (lcase(trim(optT)) /= 'tcsv') THEN
               ! First compute conservative temperature
               tempcsv = gsw_ct_from_t (DBLE(ssal), tempis90, DBLE(p(i)))
            ELSE
@@ -581,11 +582,11 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
         ENDIF
 
 !       Either convert units of DIC and ALK (MODEL case) or not (DATA case)
-        IF     (trim(optCON) == 'mol/kg') THEN
+        IF     (lcase(trim(optCON)) == 'mol/kg') THEN
 !          No conversion:  drho = 1.
 !          print *,'DIC and ALK already given in mol/kg (std DATA units)'
            drho = 1.0
-        ELSEIF (trim(optCON) == 'mol/m3') THEN
+        ELSEIF (lcase(trim(optCON)) == 'mol/m3') THEN
 !          Do conversion:
 !          print *,"DIC and ALK given in mol/m^3 (std MODEL units)"
            drho = DBLE(rhoSW(i))
@@ -604,7 +605,7 @@ SUBROUTINE vars_sprac (ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rh
         s = DBLE(ssal)
 
 !       Convert from Absolute to Practical salinity if needed
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            sabs1(1) = ssal   ! absolute sal.
            ! If longitude is passed in
            IF (PRESENT(lon)) THEN
@@ -788,7 +789,7 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
   !! The 'l10' formulation is based on 139 measurements (instead of 20), 
   !! uses a more accurate method, and
   !! generally increases total boron in seawater by 4% 
-!f2py character*3 optional, intent(in) :: optB='l10'
+!f2py character*3 optional, intent(in) :: optB='u74'
   CHARACTER(3), OPTIONAL, INTENT(in) :: optB
   !> for Kf, choose either \b 'pf' (Perez & Fraga, 1987) or \b 'dg' (Dickson & Riley, 1979)
 !f2py character*2 optional, intent(in) :: optKf='pf'
@@ -881,9 +882,9 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
 !   print *,"optB = ", optB 
     opB = optB
   ELSE
-!   Default is Lee et al (2010) for total boron
+!   Default is Uppstrom (1974) for total boron, as in vars and vars_sprac
 !   print *,"optB NOT present:"
-    opB = 'l10'
+    opB = 'u74'
 !   print *,"opB = ", opB 
   ENDIF
   IF (PRESENT(optKf)) THEN
@@ -936,10 +937,10 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
 !    -------------------------------------------------------
 !    1)  Compute pressure [db] from depth [m] and latitude [degrees] (if input is m, for models)
      !print *,"optP =", optP, "end"
-     IF (trim(optP) == 'm' ) THEN
+     IF (lcase(trim(optP)) == 'm' ) THEN
 !       Compute pressure [db] from depth [m] and latitude [degrees]
         p = p80(depth(i), lat(i))
-     ELSEIF (trim(optP) == 'db') THEN
+     ELSEIF (lcase(trim(optP)) == 'db') THEN
 !       In this case (where optP = 'db'), p is input & output (no depth->pressure conversion needed)
         p = depth(i)
      ELSE
@@ -949,7 +950,7 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
      ENDIF
 
 !    2) Convert potential T to in-situ T (if input is Tpot, i.e. case for models):
-     IF (trim(optT) == 'Tpot' .OR. trim(optT) == 'tpot') THEN
+     IF (lcase(trim(optT)) == 'tpot') THEN
         tempot = DBLE(temp(i))
 !       This is the case for most models and some data
 !       a) Convert the pot. temp on today's "ITS 90" scale to older IPTS 68 scale
@@ -961,16 +962,16 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
         tempis90 = 0.99975*tempis68 + 0.0002
 !       Note: parts (a) and (c) above are tiny corrections;
 !             part  (b) is a big correction for deep waters (but zero at surface)
-     ELSEIF (trim(optT) == 'Tinsitu' .OR. trim(optT) == 'tinsitu') THEN
+     ELSEIF (lcase(trim(optT)) == 'tinsitu') THEN
 !       When optT = 'Tinsitu', tempis is input & output (no tempot needed)
         tempis90 = DBLE(temp(i))
         tempis68  = (tempis90 - 0.0002_r8) / 0.99975_r8
 !       dtempot68 = sw_ptmp(DBLE(sal(i)), DBLE(tempis68), DBLE(p), 0.0d0)
 !       dtempot   = 0.99975*dtempot68 + 0.0002
-     ELSEIF (trim(optT) == 'Tcsv' .OR. trim(optT) == 'tcsv') THEN
+     ELSEIF (lcase(trim(optT)) == 'tcsv') THEN
 !       Convert given conservative temperature to in-situ temperature
         ! First convert salinity to absolute sal., if necessary
-        IF (trim(opS) == 'Sprc')  THEN
+        IF (lcase(trim(opS)) == 'sprc')  THEN
             ! conversion will use default geographic location
             spra1(1) = sal(i)
             p1(1) = p
@@ -1040,11 +1041,11 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
         prb = DBLE(p / SGLE(10.0d0))
         Phydro_atm = prb / 1.01325d0  ! convert hydrostatic pressure from bar to atm (1.01325 bar / atm)
 !       Total pressure [atm]
-        IF     (trim(opGAS) == 'Pzero'   .OR. trim(opGAS) == 'pzero') THEN
+        IF     (lcase(trim(opGAS)) == 'pzero') THEN
            Ptot = Patmd               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Ppot'    .OR. trim(opGAS) == 'ppot') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'ppot') THEN
            Ptot = Patmd               ! total pressure (in atm) = atmospheric pressure ONLY
-        ELSEIF (trim(opGAS) == 'Pinsitu' .OR. trim(opGAS) == 'pinsitu') THEN
+        ELSEIF (lcase(trim(opGAS)) == 'pinsitu') THEN
            Ptot = Patmd + Phydro_atm   ! total pressure (in atm) = atmospheric pressure + hydrostatic pressure
         ELSE
            PRINT *, "optGAS must be 'Pzero', 'Ppot', or 'Pinsitu'"
@@ -1053,9 +1054,9 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
 
 !       Compute in-situ density [kg/m^3]
         ! If Absolute salinity is given
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            ! If in-situ or potential temperature is given
-           IF (trim(optT) /= 'Scsv') THEN
+           IF (lcase(trim(optT)) /= 'tcsv') THEN
               ! First compute conservative temperature
               tempcsv = gsw_ct_from_t (DBLE(ssal), tempis90, DBLE(p))
            ELSE
@@ -1067,11 +1068,11 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
         ENDIF
 
 !       Either convert units of DIC and ALK (MODEL case) or not (DATA case)
-        IF     (trim(optCON) == 'mol/kg') THEN
+        IF     (lcase(trim(optCON)) == 'mol/kg') THEN
 !          No conversion:  drho = 1.
 !          print *,'DIC and ALK already given in mol/kg (std DATA units)'
            drho = 1.0
-        ELSEIF (trim(optCON) == 'mol/m3') THEN
+        ELSEIF (lcase(trim(optCON)) == 'mol/m3') THEN
 !          Do conversion:
 !          print *,"DIC and ALK given in mol/m^3 (std MODEL units)"
            drho = DBLE(rhoSW)
@@ -1090,7 +1091,7 @@ SUBROUTINE vars_pertK(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC,       &
         s = DBLE(ssal)
 
 !       Convert from Absolute to Practical salinity if needed
-        IF (trim(opS) == 'Sabs')  THEN
+        IF (lcase(trim(opS)) == 'sabs')  THEN
            sabs1(1) = ssal   ! absolute sal.
            ! If longitude is passed in
            IF (PRESENT(lon)) THEN

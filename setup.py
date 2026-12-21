@@ -49,6 +49,7 @@ install_requires = [r.strip() for r in require]
 
 sources = [
     'src/singledouble.f90',
+    'src/lcase.f90',
     'src/eos.f90',
     'src/p80.f90',
     'src/sw_adtg.f90',
@@ -66,6 +67,11 @@ sources = [
     'src/depth2press.f90',
     'src/f2pCO2.f90',
     'src/buffesm.f90',
+    'src/buffsun.f90',
+    'src/buffderiv.f90',
+    'src/buffderiv_an.f90',
+    'src/isocapnic.f90',
+    'src/oaeeff.f90',
     'src/DNAD.f90',
     'src/derivauto.f90',
     'src/derivnum.f90',

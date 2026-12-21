@@ -1,0 +1,2 @@
+option('precision', type : 'integer', min : 1, max : 2, value : 2,
+       description : '2 = double precision (default), 1 = single precision')

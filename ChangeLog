@@ -1,5 +1,104 @@
 ChangeLog
 
+version 2.5.0, 2026-12-21
+	-----------------------------------
+	- Fix: Kf with optKf='pf' (the default). Perez and Fraga (1987) is formulated on the free pH scale,
+	  like Dickson and Riley (1979), but was used as if it were already on the total scale. It now gets the
+	  same free-to-total conversion as 'dg' (constants.f90, constants and constants_DNAD).
+	  Kf ('pf') was 5 to 29 percent too low on the total scale, Kw up to 1 percent, and pH changes by up to
+	  about 6e-5 at the surface and 4e-4 at 5000 db (DIC 2050, Alk 2300 umol/kg). 'dg' is unchanged.
+	  Results now agree with seacarb 3.5.0 (Kf to 3.5e-6 relative, as for 'dg').
+	- New: examples/test_kf_scale.f90, comparing Kf and Kw for 'pf' and 'dg' with seacarb 3.5.0 values.
+	  None of the existing examples used optKf='pf'.
+	- New: buffsun (src/buffsun.f90, module mbuffsun), the Bolin sensitivity Be = d(DIC)/d[CO2*] and the Revelle
+	  factor Rf = DIC/([CO2*] Be), both at constant Alk, T, and S, from DIC and Alk (same arguments and options as buffesm).
+	  Fortran counterpart of buffsun() in seacarb 3.5.0. The non-carbonate buffering slope is taken from the derivative
+	  of the alkalinity equation of mocsy's own pH solver (equation_at, called with zero DIC), so it follows the solver's
+	  conventions exactly. Ammonia and sulfide are not carried by mocsy and are ignored. Added to Makefile and setup.py.
+	  Test: examples/test_buffsun.f90 (finite difference of vars, and seacarb 3.5.0 values).
+	- Fix: all the character options (optT, optP, optCON, optB, optK1K2, optKf, optGAS, optS, and gasname in gasx) are now
+	  compared without regard to case. New helper function lcase (src/lcase.f90, module mlcase); every test is of the form
+	  lcase(trim(opt)) == 'lowercase literal', so 'Tinsitu', 'tinsitu', and 'TINSITU' are all accepted, and the duplicated
+	  tests like .OR. 'tpot' are gone. Before, only optT and optGAS accepted both spellings; optP, optCON, optB, optK1K2,
+	  optKf, and optS were case sensitive. This also fixes the f2py default optS='Sprc' that f2py lowercases to 'sprc'.
+	  Documented spellings are unchanged and results are bit-identical (all existing test programs give the same output).
+	  Test: examples/test_options_case.f90 (vars, buffsun, buffesm, buffderiv, derivauto, phizero in 3 spellings).
+	- Fix: vars and vars_sprac tested optT /= 'Scsv' when converting to conservative temperature for optS='Sabs'. 'Scsv' is not
+	  a valid option, so the test was always true and conservative temperature given as input (optT='Tcsv') was converted
+	  to in-situ and back. Now tests for 'tcsv'. The change is below the double-precision resolution of rhoSW (identical to
+	  16 digits in the case tested), but the intended branch is now the one executed.
+	- New: isocapnic (src/isocapnic.f90, module misocapnic) and oaeeff (src/oaeeff.f90, module moaeeff). Fortran counterparts of
+	  isocapnic() (method "sbcX") and OAEeff() of seacarb 3.5.0. Qiso = dAlk/dDIC at constant [CO2*], T, and S
+	  (Humphreys et al., 2018) = (b + 4c + X)/(b + 2c), where X = h*w is the same non-carbonate buffering term as in buffsun;
+	  oaeeff returns its inverse dDIC/dAlk, the efficiency of ocean alkalinity enhancement (He and Tyka, 2023). Same arguments
+	  and options as buffsun. The output of oaeeff is called Eff, because a dummy argument cannot have the name of its subroutine.
+	  Test: examples/test_isocapnic.f90 (seacarb 3.5.0 values, and [CO2*] constant along the isocapnic line to 1e-11).
+	  Also checked against PyCO2SYS 1.8.3.4 isocapnic_quotient (default options): agreement within 4e-6 at 3 points.
+	- New: buffderiv (src/buffderiv.f90, module mbuffderiv), the Bolin sensitivity Be (as in buffsun) and its partial derivatives
+	  with respect to Alk, DIC, phosphate, silicate, temperature, and salinity (same order and shape as derivauto, 6 x N).
+	  Fortran counterpart of buffderiv() in seacarb 3.5.0, but the derivatives come from automatic differentiation (DNAD, as in
+	  derivauto) of the same equations that vars solves, instead of analytical derivatives with hand-coded dK/dT and dK/dS. So it
+	  works for all the options optB, optK1K2, and optKf, and (as derivauto) for optCON = 'mol/m3' and for any depth.
+	  Test: examples/test_buffderiv.f90 (buffsun, finite differences, and seacarb 3.5.0 values).
+	- New: buffderiv_an (src/buffderiv_an.f90, module mbuffderiv_an), the same results and options as buffderiv, but with analytical
+	  derivatives instead of automatic differentiation. It is a port of buffderiv() of seacarb 3.5.0 (implicit function theorem),
+	  extended to phosphate and silicate, to all the options of buffderiv (optCON, optT 'Tinsitu', 'Tpot', and 'Tcsv', optP, optB 'u74'
+	  and 'l10', optK1K2 'l', 'm10', and 'w14', optKf 'dg' and 'pf', optGAS), and to any depth; optS = 'Sabs' is accepted too. Negative
+	  inputs are set to zero, as in vars.
+	  There are two paths, chosen for each record. The fast path (optCON = 'mol/kg', optK1K2 = 'l', optT 'Tinsitu' or 'Tpot', and pressure zero) has dK/dT and
+	  dK/dS of the constants coded by hand (the T and S derivatives of Kf of Perez and Fraga are new; seacarb has Dickson and Riley
+	  only), and is about 3 times faster than buffderiv. The general path (all the other cases) takes dK/dT and dK/dS from
+	  constants_DNAD, as buffderiv does, and the rest is analytical; it is only about 1.2 to 1.4 times faster, because
+	  constants_DNAD takes almost half of the time of buffderiv (examples/time_buffderiv.f90). The module variable
+	  buffderiv_an_general = .TRUE. forces the general path (used in the tests). Agreement with buffderiv for the 144 combinations of
+	  options tested (40 points each, depth 0 to 5000): Be to 1e-13 relative, and each derivative to 5e-9 of the largest derivative of
+	  its kind. Relative differences are larger only where a derivative is close to zero (up to 2e-5 for dBe/dS where it is
+	  about 1e-6, in a sweep of 4000 random surface points); the cause was not proven, but the absolute differences are tiny.
+	  Test: examples/test_buffderiv_an.f90 (against buffderiv for all the options, fast path versus general path, finite
+	  differences, negative nutrients, and seacarb 3.5.0 values for 'dg').
+	- constants_DNAD (used by derivauto and buffderiv) is now consistent with constants:
+	  . New: optK1K2 = 'w14' (Waters et al., 2014), as in constants. Before, derivauto and buffderiv (and so buffderiv_an in its
+	    general path) printed an error and stopped for 'w14'.
+	  . Fix: optS = 'Sabs' was ignored (a second assignment 's = ssal' overwrote the converted salinity). The derivative of the
+	    practical with respect to the absolute salinity (about 0.9957) is now included (one-sided difference, as sa2sp_geo has no
+	    derivative).
+	  . Fix: with optT = 'Tcsv' the derivatives with respect to temperature and salinity were those of an in situ temperature that
+	    equals the input (dK/dT was off by the factor d(in situ)/d(conservative), and dK/dS lacked the salinity dependence of the
+	    conversion). They now come from centered differences of gsw_t_from_ct (new subroutine tcsv2tis_DNAD in constants.f90).
+	  . Fix: literals such as 5.242e-5, 3.688e-4, 0.99975, and 0.0002 were single precision (constants_DNAD values differed from
+	    constants by up to 5e-8 relative for K2 'm10'). They are now double precision.
+	  Test: examples/test_constants_dnad.f90 (constants_DNAD versus constants for all the combinations of optT, optP, optB,
+	  optK1K2, optKf, optGAS, and optS: values to 2e-14, and dK/dT and dK/dS versus centered differences of constants to 1e-8).
+	- Fix: in constants (and constants_DNAD), optGAS = 'Ppot' used a potential temperature that was never set when optT = 'Tpot' or
+	  'Tcsv' (K0 was then computed with a stale or undefined temperature). It is now the input temperature for 'Tpot' and is
+	  computed (sw_ptmp) for 'Tcsv'. Results with optT = 'Tinsitu' are unchanged.
+	- Fix: constants, optK1K2 = 'w14': the coefficient 5.1895e-5 was single precision (K1 changed by 2e-10 relative).
+	- buffderiv and buffderiv_an now accept optT = 'Tcsv' and optK1K2 = 'w14' (they stopped before). With 'Tcsv' salinity is taken as
+	  practical in the conversion to in situ temperature. The fast path of buffderiv_an does not apply to 'Tcsv'.
+	- New: experimental Meson build of the Python extension for Python 3.12 or newer, where distutils (used by f2py -c) is gone:
+	  meson.build, meson_options.txt, and Makefile.meson (see the top of Makefile.meson). tools/dump_results.py and
+	  tools/compare_results.py dump the results of an f2py build and compare two builds (bit-identical in the test case).
+	- Change: the default of optB is now 'u74' (Uppstrom, 1974) everywhere. It was 'l10' (Lee et al., 2010) in the f2py defaults of
+	  vars and vars_pertK, in the Fortran default of vars_pertK, and in constants_DNAD, but already 'u74' in all other routines
+	  (the Fortran default of vars, the examples pass optB explicitly). Python users who called vars without optB now get
+	  total boron of Uppstrom, which changes pH by about 0.006 (0.0061 at 15 C, S 35). Pass optB='l10' to get the previous result.
+	- Fix: buffesm, buffsun, buffderiv_an, isocapnic, and oaeeff with optS='Sabs'. These routines convert absolute salinity to
+	  practical salinity once, in vars_sprac, but then passed optS='Sabs' to constants along with the practical salinity, so
+	  constants converted a second time. In the test case (10 and 20 degC) Be, Rf, and gammaDIC were off by about 0.15 percent,
+	  Qiso and the efficiency by about 0.015 percent, and the derivatives of buffderiv_an by up to 0.4 percent. They now pass
+	  'Sprc' to constants.
+	  The same problem was in buffesm before 2.5.0. Test: examples/test_options_case.f90 (Sabs versus Sprc for the same water).
+	- Fix: buffesm (src/buffesm.f90)
+	  1) removed a stray print statement ('Calling vars_sprac');
+	  2) Rf was computed as Rf = dic(i)/gammaDIC inside the loop over records, which overwrote the whole array at each pass,
+	     so every record but the last got the DIC of the last record in its Rf. Now Rf(i) = dic(i)/gammaDIC(i);
+	  3) with optCON='mol/m3', concentrations in mol/m3 were mixed with h, Kb, K1p, etc. per kg. The calculation is now done
+	     in mol/kg and the six buffer factors are converted back to the units of optCON with the in situ density (the errors
+	     were about 25 percent in a test case at 2 degC, so mol/m3 results (e.g., from a model) change);
+	  4) the practical salinity was set only if optS was 'Sprc'. f2py turns the default 'Sprc' into 'sprc', so calls from python
+	     without optS used an undefined salinity for the constants (Rf of 13.3 instead of 9.98 in the test case).
+	  The same optS test is avoided in buffsun. Test: examples/test_buffesm_fix.f90 (also passes in single precision).
+
 version 2.4.0, 2018-11-11
 	-----------------------------------
 	- improved README, adding References and pointing to Doc and Examples

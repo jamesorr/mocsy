@@ -1,0 +1,46 @@
+# Makefile.meson: experimental build of the mocsy Python extension with Meson, for Python >= 3.12
+#
+# Python 3.12 removed distutils, so "f2py -c" (used by the target mocsy.so of the main Makefile) no longer works with
+# this Makefile. numpy then builds with Meson. This file drives meson.build, which runs f2py to write the C wrapper
+# (same skip list and kind map as the main Makefile) and compiles the same Fortran sources.
+#
+# Requirements: python3 (>= 3.9, tested with 3.13), numpy (tested with 2.5), meson, ninja, gfortran, m4
+#
+#   make -f Makefile.meson                  build in build-meson/ (double precision); import with sys.path.insert(0, 'build-meson')
+#   make -f Makefile.meson PRECISION=1      single precision
+#   make -f Makefile.meson check            dump results and, if REFPY is given, compare with the f2py build of the main Makefile:
+#   make -f Makefile.meson check REFPY=/path/to/python3.11/bin/python REFDIR=.     (REFDIR holds the f2py mocsy*.so)
+#   make -f Makefile.meson clean
+#
+# The main Makefile and setup.py are not used or changed by this file.
+
+PY        ?= python3
+PRECISION ?= 2
+BUILDDIR  ?= build-meson
+REFPY     ?=
+REFDIR    ?= .
+
+# numpy.f2py reads the Fortran sources (some contain non-ASCII characters): force a UTF-8 locale
+export LC_ALL := C.UTF-8
+export PYTHONUTF8 := 1
+
+all: ext
+
+$(BUILDDIR)/build.ninja:
+	meson setup $(BUILDDIR) -Dprecision=$(PRECISION)
+
+ext: $(BUILDDIR)/build.ninja
+	meson compile -C $(BUILDDIR)
+	@ls $(BUILDDIR)/mocsy*.so
+
+check: ext
+	$(PY) tools/dump_results.py $(BUILDDIR) $(BUILDDIR)/results_meson.npz
+ifneq ($(REFPY),)
+	$(REFPY) tools/dump_results.py $(REFDIR) $(BUILDDIR)/results_ref.npz
+	$(PY) tools/compare_results.py $(BUILDDIR)/results_meson.npz $(BUILDDIR)/results_ref.npz
+endif
+
+clean:
+	rm -rf $(BUILDDIR)
+
+.PHONY: all ext check clean

@@ -3,6 +3,7 @@
 !> Module with derivnum subroutine - compute numerical derivatives of carbonate system vars 
 !> with respect to DIC, Alk, total phosphorus, total silicon, T, S
 MODULE mderivnum
+  USE mlcase
 CONTAINS
 
 
@@ -402,7 +403,7 @@ SUBROUTINE derivnum (dh_dx, dpco2_dx, dfco2_dx, dco2_dx, dhco3_dx,              
     ELSE    ! we do NOT derive w/ respect to one of the  Ks
 
         ! Simple conversion factors
-       IF (optCON .EQ. 'mol/kg') THEN
+       IF (lcase(trim(optCON)) == 'mol/kg') THEN
           xfac = 1.d-6    !Factor to convert umol/kg to mol/kg
        ELSE
           xfac = 1.025d-3 !Factor to convert umol/kg to mol/m3

@@ -2,6 +2,7 @@
 !! \BRIEF 
 !> Module with buffesm subroutine - compute carbonate system vars from DIC,Alk,T,S,P,nuts
 MODULE mbuffesm
+  USE mlcase
 CONTAINS
 !>    Computes buffer factors of the seawater carbonate system as defined by Egleston et al. (2010)
 !!    (corrected for sign error & modified to account for effects of total dissolved inorganic P and Si acid systems) 
@@ -255,6 +256,9 @@ SUBROUTINE buffesm(gammaDIC, betaDIC, omegaDIC, gammaALK, betaALK, omegaALK, Rf,
   REAL(kind=r8) :: Pt, Sit
   REAL(kind=r8) :: Pegle, Segle, Qegle
   REAL(kind=r8) :: SegleCBW, SeglePt, SegleSit
+  ! Concentrations converted to mol/kg (h, Kb, K1p, etc. are per kg of seawater), and density to convert back
+  REAL(kind=r8) :: drho, dickg, co2kg, hco3kg, co3kg
+  REAL(kind=r8) :: gDIC, bDIC, oDIC, gALK, bALK, oALK
   
   INTEGER :: i
 ! Arrays to pass optional arguments into or use defaults (Dickson et al., 2007)
@@ -297,25 +301,28 @@ SUBROUTINE buffesm(gammaDIC, betaDIC, omegaDIC, gammaALK, betaALK, omegaALK, Rf,
     opS = 'Sprc'
   ENDIF
 
-  print *, 'Calling vars_sprac'
 !  Compute carbonate system variables from DIC, ALK, T, S, nutrients, etc
 !  -------------------------------------------------------------------------------------
   CALL vars_sprac(ph, pco2, fco2, co2, hco3, co3, OmegaA, OmegaC, BetaD, rhoSW, p, tempis,  &
              temp, sal, alk, dic, sil, phos, Patm, depth, lat, N,                      &
              optCON, optT, optP, opB, opK1K2, opKf, opGAS, opS, lon, salprac      )
 
-  IF (trim(opS) == 'Sprc') THEN
+! Practical salinity is the input unless it is absolute salinity (optS = 'Sabs', converted in vars_sprac).
+! Note: f2py changes the default 'Sprc' to lower case 'sprc', so do not test for 'Sprc' (that left salprac undefined
+! when optS was not given in a call from python).
+  IF (lcase(trim(opS)) /= 'sabs') THEN
      salprac = sal
   ENDIF
 
 ! Get equilibrium constants and total concentrations of SO4, F, B
 ! ------------------------------------------------------------------
+  ! salprac is already practical salinity, so tell constants 'Sprc' (with 'Sabs' it would convert a second time)
   CALL constants(K0, K1, K2, Kb, Kw, Ks, Kf, Kspc, Kspa,           &
                  K1p, K2p, K3p, Ksi,                               &
                  St, Ft, Bt,                                       &
                  temp, salprac, Patm,                              &
                  depth, lat, N,                                    &
-                 optT, optP, opB, opK1K2, opKf, opGAS, opS, lon    )
+                 optT, optP, opB, opK1K2, opKf, opGAS, 'Sprc', lon    )
 
 !  Compute buffer factors
 !  ----------------------
@@ -332,13 +339,26 @@ SUBROUTINE buffesm(gammaDIC, betaDIC, omegaDIC, gammaALK, betaALK, omegaALK, Rf,
       ELSE
          ! Compute buffer factors
 
+         ! Work in mol/kg (as h, Kb, K1p, K2p, K3p, and Ksi are), so that the equations below are consistent.
+         ! With optCON = 'mol/m3', vars returns co2, hco3, co3 in mol/m3 and the inputs are in mol/m3, so divide by density
+         ! here and multiply the six buffer factors (in units of concentration) by it at the end.
+         IF (lcase(trim(optCON)) == 'mol/m3') THEN
+            drho = DBLE(rhoSW(i))
+         ELSE
+            drho = 1.0d0
+         ENDIF
+         dickg  = DBLE(dic(i))  / drho
+         co2kg  = DBLE(co2(i))  / drho
+         hco3kg = DBLE(hco3(i)) / drho
+         co3kg  = DBLE(co3(i))  / drho
+
          ! Total concentrations
-         Pt = phos(i)
-         Sit = sil(i)
+         Pt = DBLE(phos(i)) / drho
+         Sit = DBLE(sil(i)) / drho
 
          ! Carbonate alkalinity & concentrations of H+, OH-, Borate 
          h = 10**(-ph(i))          !Total scale
-         Alkc = 2*co3(i) + hco3(i)
+         Alkc = 2*co3kg + hco3kg
          Borate  = Bt(i) / (1 + h/Kb(i) ) 
          oh = Kw(i) / h
 
@@ -379,7 +399,7 @@ SUBROUTINE buffesm(gammaDIC, betaDIC, omegaDIC, gammaALK, betaALK, omegaALK, Rf,
 !                  )
 
          ! Part 1: Carbon, Boron, Water
-         SegleCBW = hco3(i) + 4*co3(i) + (h*Borate/(Kb(i) + h)) + h + oh
+         SegleCBW = hco3kg + 4*co3kg + (h*Borate/(Kb(i) + h)) + h + oh
 
          ! Part 2: Phosphorus
          IF (Pt .eq. 0.0d0) THEN
@@ -406,21 +426,30 @@ SUBROUTINE buffesm(gammaDIC, betaDIC, omegaDIC, gammaALK, betaALK, omegaALK, Rf,
          !print *, 'Pt = ', Pt
          !print *, 'sioh3, Ksi =', sioh3, Ksi(i)
 
-         Pegle  = 2*co2(i) + hco3(i)                                  
+         Pegle  = 2*co2kg + hco3kg
          Qegle  = 2*Alkc - Segle                                 
 
          ! Compute 6 buffer factors: 
          !*** NOTE - units of buffer factors depend on optCON (mol/m3 OR mol/kg) 
          !         - to compare with Egleston, must convert to mmol/kg, e.g., multiply factor in mol/kg by 1000 
 
-         gammaDIC(i) = dic(i) - (Alkc*Alkc)/Segle
-         gammaALK(i) = (Alkc*Alkc - dic(i)*Segle) / Alkc
-         betaDIC(i)  = (dic(i)*Segle - Alkc*Alkc) / Alkc
-         betaALK(i)  = Alkc*Alkc/dic(i) - Segle
-         omegaDIC(i) = dic(i) - (Alkc * Pegle/Qegle)                   
-         omegaALK(i) = Alkc - dic(i) * Qegle/Pegle                     
+         gDIC = dickg - (Alkc*Alkc)/Segle
+         gALK = (Alkc*Alkc - dickg*Segle) / Alkc
+         bDIC = (dickg*Segle - Alkc*Alkc) / Alkc
+         bALK = Alkc*Alkc/dickg - Segle
+         oDIC = dickg - (Alkc * Pegle/Qegle)
+         oALK = Alkc - dickg * Qegle/Pegle
 
-         Rf = dic(i) / gammaDIC
+         ! Back to the units of optCON
+         gammaDIC(i) = REAL(gDIC * drho, kind=rx)
+         gammaALK(i) = REAL(gALK * drho, kind=rx)
+         betaDIC(i)  = REAL(bDIC * drho, kind=rx)
+         betaALK(i)  = REAL(bALK * drho, kind=rx)
+         omegaDIC(i) = REAL(oDIC * drho, kind=rx)
+         omegaALK(i) = REAL(oALK * drho, kind=rx)
+
+         ! Revelle factor (dimensionless), for this record only
+         Rf(i) = REAL(dickg / gDIC, kind=rx)
          !print *, 'Segle, Pegle, Qegle = ', Segle, Pegle, Qegle
          !print *, 'i, gammaDIC(i) = ', i, gammaDIC(i)
       ENDIF

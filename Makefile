@@ -85,7 +85,7 @@ INCLUDEFLAGS = -Isrc
 
 
 # List of executables to be built within the package
-PROGRAMS = libmocsy.a mocsy.so test_mocsy test_errors test_derivauto test_derivnum test_buffesm test_phizero test_kprime test_kzero
+PROGRAMS = libmocsy.a mocsy.so test_mocsy test_errors test_derivauto test_derivnum test_buffesm test_phizero test_kprime test_kzero test_kf_scale test_buffsun test_buffesm_fix test_buffderiv test_options_case test_isocapnic test_buffderiv_an time_buffderiv test_constants_dnad
 
 # "make" builds all
 all: $(PROGRAMS)
@@ -100,6 +100,7 @@ src/singledouble.f90 : src/singledouble.m4
 	m4 -DUSE_PRECISION=$(PRECISION) $^ > $@
 
 SOURCES = src/singledouble.f90 \
+          src/lcase.f90 \
           src/eos.f90 \
           src/sw_adtg.f90 \
           src/sw_ptmp.f90 \
@@ -118,6 +119,11 @@ SOURCES = src/singledouble.f90 \
           src/derivnum.f90 \
           src/errors.f90 \
           src/buffesm.f90 \
+          src/buffsun.f90 \
+          src/buffderiv.f90 \
+          src/buffderiv_an.f90 \
+          src/isocapnic.f90 \
+          src/oaeeff.f90 \
           src/p2fCO2.f90 \
           src/f2pCO2.f90 \
           src/gasx.f90 
@@ -144,7 +150,7 @@ mocsy.so: $(GSW_MOD_OBJS) $(GSW_TOOL_OBJS) src/DNAD.o $(SOURCES)
 	cp -f -s src/$(KIND_MAP) .f2py_f2cmap
 	f2py -c -L. $(SOURCES) skip: vars_sprac : skip: vars_pertK : skip: varsolver_dnad :   \
 	    skip: constants_dnad : skip: sw_ptmp_dnad : skip: sw_temp_dnad : skip: sw_adtg_dnad :   \
-	    skip: rho_dnad : skip: equation_at_dnad : skip: solve_at_general_dnad :                 \
+	    skip: rho_dnad : skip: equation_at_dnad : skip: solve_at_general_dnad : skip: tcsv2tis_dnad :                 \
 	    $(GSW_MOD_OBJS) $(GSW_TOOL_OBJS) src/DNAD.o -m mocsy --fcompiler=gnu95                      \
 	    --f90flags="$(FCFLAGS) $(INCLUDEFLAGS)"
 	# rm $(SOURCES) DNAD.f90
@@ -173,6 +179,33 @@ test_kprime: $(library) test_kprime.o
 	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
 
 test_kzero: $(library) test_kzero.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_kf_scale: $(library) test_kf_scale.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_buffsun: $(library) test_buffsun.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_buffesm_fix: $(library) test_buffesm_fix.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_buffderiv: $(library) test_buffderiv.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_options_case: $(library) test_options_case.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_isocapnic: $(library) test_isocapnic.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_buffderiv_an: $(library) test_buffderiv_an.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+time_buffderiv: $(library) time_buffderiv.o
+	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
+
+test_constants_dnad: $(library) test_constants_dnad.o
 	${F90} ${FCFLAGS} -o $@ $@.o $(LDFLAGS) 
 
 # General rule for building prog from prog.o; $^ (GNU extension) is
